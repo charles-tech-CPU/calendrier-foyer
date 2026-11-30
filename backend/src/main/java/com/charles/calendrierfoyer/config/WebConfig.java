@@ -14,12 +14,13 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
  *
  * Variable absente, vide ou sans motif exploitable : DEFAULT_ALLOWED_ORIGINS, soit le
  * serveur de dev Vite (port 5177) quel que soit l'hote (le front appelle l'API via
- * window.location.hostname) et les pages servies en HTTPS via Tailscale.
+ * window.location.hostname), les pages servies en HTTPS via Tailscale, et le
+ * portail-foyer (widget "prochain evenement") en dev Vite (5178) et en HTTP LAN (8185).
  */
 @Configuration
 public class WebConfig implements WebMvcConfigurer {
 
-    static final String DEFAULT_ALLOWED_ORIGINS = "http://*:5177,https://*.ts.net:[*]";
+    static final String DEFAULT_ALLOWED_ORIGINS = "http://*:5177,https://*.ts.net:[*],http://*:5178,http://*:8185";
 
     private final String[] allowedOrigins;
 

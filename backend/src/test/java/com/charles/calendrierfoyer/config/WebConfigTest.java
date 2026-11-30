@@ -9,7 +9,7 @@ import org.springframework.web.servlet.config.annotation.CorsRegistry;
 
 class WebConfigTest {
 
-    private static final String[] DEFAULTS = {"http://*:5177", "https://*.ts.net:[*]"};
+    private static final String[] DEFAULTS = {"http://*:5177", "https://*.ts.net:[*]", "http://*:5178", "http://*:8185"};
 
     /** Expose la configuration CORS enregistree (methode protegee de CorsRegistry). */
     private static final class InspectableCorsRegistry extends CorsRegistry {
@@ -60,7 +60,19 @@ class WebConfigTest {
         assertThat(api.checkOrigin("https://serveur-foyer.tail0af124.ts.net:8443"))
                 .isEqualTo("https://serveur-foyer.tail0af124.ts.net:8443");
         assertThat(api.checkOrigin("http://autre-site.example")).isNull();
+        assertThat(api.checkOrigin("http://192.168.1.20:8080")).isNull();
         assertThat(api.getAllowedMethods()).contains("GET", "POST", "PUT", "PATCH", "DELETE");
+    }
+
+    @Test
+    void sansVariableLePortailFoyerEstAutorise() {
+        CorsConfiguration api = apiCors(null);
+
+        // portail-foyer : dev Vite (5178) et HTTP en LAN (8185)
+        assertThat(api.checkOrigin("http://localhost:5178")).isEqualTo("http://localhost:5178");
+        assertThat(api.checkOrigin("http://192.168.1.20:8185")).isEqualTo("http://192.168.1.20:8185");
+        assertThat(api.checkOrigin("https://serveur-foyer.tail0af124.ts.net:8285"))
+                .isEqualTo("https://serveur-foyer.tail0af124.ts.net:8285");
     }
 
     @Test
