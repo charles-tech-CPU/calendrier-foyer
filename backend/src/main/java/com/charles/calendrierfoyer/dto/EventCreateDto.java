@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 
 public record EventCreateDto(
         @NotBlank String title,
@@ -20,6 +21,6 @@ public record EventCreateDto(
         String recurrenceDaysOfWeek,
         LocalDate recurrenceEndDate,
         Long categoryId,
-        Long personId,
+        List<Long> personIds,
         Integer reminderMinutes,
         LocalDate endDate) {}

@@ -3,6 +3,7 @@ package com.charles.calendrierfoyer.dto;
 import com.charles.calendrierfoyer.domain.RecurrenceFrequency;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 
 /** Definition complete d'un evenement/serie, pour l'ecran d'edition. */
 public record EventDto(
@@ -20,6 +21,6 @@ public record EventDto(
         String recurrenceDaysOfWeek,
         LocalDate recurrenceEndDate,
         Long categoryId,
-        Long personId,
+        List<Long> personIds,
         Integer reminderMinutes,
         LocalDate endDate) {}

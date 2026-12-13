@@ -134,7 +134,8 @@ class PersonServiceTest {
 
         personService.delete(1L);
 
-        verify(eventRepository).detachPerson(1L, "#e91e63");
+        verify(eventRepository).keepColorOfEventsOnlyFor(1L, "#e91e63");
+        verify(eventRepository).detachPerson(1L);
         verify(personRepository).delete(p);
     }
 

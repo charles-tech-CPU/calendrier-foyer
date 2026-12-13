@@ -4,7 +4,7 @@
     <div
       v-for="t in toasts" :key="t.key"
       class="toast"
-      :style="{ borderColor: t.occ.color || FAMILY_COLOR }"
+      :style="stripedBorder(colorsOf(t.occ), 'var(--surface)')"
     >
       <div class="toast-head">
         <span class="bell">🔔</span>
@@ -12,7 +12,7 @@
       </div>
       <div class="toast-body">
         <span class="toast-icon">{{ t.occ.icon || DEFAULT_ICON }}</span>
-        <PersonAvatar v-if="t.occ.personId" :person="byId(t.occ.personId)" :size="52" />
+        <PersonAvatars v-if="t.occ.personIds.length" :person-ids="t.occ.personIds" :size="52" />
         <div style="min-width:0">
           <div class="toast-title">{{ t.occ.title }}</div>
           <div class="toast-time">
@@ -33,15 +33,15 @@
 
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
-import PersonAvatar from './PersonAvatar.vue'
+import PersonAvatars from './PersonAvatars.vue'
 import { startOf, useReminderToasts } from '../composables/useReminders'
 import { usePersons } from '../composables/usePersons'
 import { DEFAULT_ICON } from '../composables/useCategories'
-import { FAMILY_COLOR } from '../utils/color'
+import { stripedBorder } from '../utils/color'
 import { canSpeak, describeOccurrence, speak } from '../utils/speech'
 
 const { toasts, dismiss } = useReminderToasts()
-const { byId } = usePersons()
+const { personsOf, colorsOf } = usePersons()
 
 // Rafraichit "dans 10 min" -> "dans 9 min"... chaque minute
 const now = ref(Date.now())
@@ -66,7 +66,7 @@ function formatShortDate(iso) {
 }
 
 function read(occ) {
-  speak(`${whenLabel(occ)}. ${describeOccurrence(occ, byId(occ.personId), { withDate: false })}`)
+  speak(`${whenLabel(occ)}. ${describeOccurrence(occ, personsOf(occ.personIds), { withDate: false })}`)
 }
 </script>
 

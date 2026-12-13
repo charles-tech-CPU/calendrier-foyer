@@ -86,14 +86,14 @@
         :key="occKey(occ)"
         class="event-row"
         :class="{ done: occ.done }"
-        :style="{ borderLeftColor: occ.color || FAMILY_COLOR }"
+        :style="rowStyle(occ)"
         role="button"
         tabindex="0"
         @click="openOccurrence(occ)"
         @keydown.enter.self="openOccurrence(occ)"
       >
         <div class="event-row-icon">{{ occ.icon || DEFAULT_ICON }}</div>
-        <PersonAvatar :person="byId(occ.personId)" :size="48" />
+        <PersonAvatars :person-ids="occ.personIds" :size="48" />
         <div style="flex:1; min-width:0">
           <div class="event-title">{{ occ.title }}<span v-if="occ.recurring"> 🔁</span></div>
           <div v-if="occ.spanStart" class="event-time">
@@ -114,7 +114,7 @@
           v-if="canSpeak()"
           class="round-button"
           title="Écouter"
-          @click.stop="speak(describeOccurrence(occ, byId(occ.personId)))"
+          @click.stop="speak(describeOccurrence(occ, personsOf(occ.personIds)))"
         >🔊</button>
         <button
           v-if="occ.eventId !== null"
@@ -147,10 +147,11 @@ import { useRouter } from 'vue-router'
 import api from '../services/api'
 import EventModal from '../components/EventModal.vue'
 import PersonAvatar from '../components/PersonAvatar.vue'
+import PersonAvatars from '../components/PersonAvatars.vue'
 import { DEFAULT_ICON } from '../composables/useCategories'
 import { usePersons } from '../composables/usePersons'
 import { dismiss, refreshReminders } from '../composables/useReminders'
-import { FAMILY_COLOR, textColorOn } from '../utils/color'
+import { stripedBorder, stripes, textColorOn } from '../utils/color'
 import { canSpeak, describeOccurrence, speak } from '../utils/speech'
 
 // Sur une tablette murale la page reste ouverte des jours : on recharge
@@ -158,8 +159,9 @@ import { canSpeak, describeOccurrence, speak } from '../utils/speech'
 const AUTO_REFRESH_MS = 5 * 60 * 1000
 
 const router = useRouter()
-const { persons, byId } = usePersons()
-// null = tout le monde ; sinon on ne montre que cette personne + les evenements de toute la famille
+const { persons, personsOf, colorsOf } = usePersons()
+// null = tout le monde ; sinon on ne montre que les evenements de cette personne (seule ou avec d'autres)
+// + ceux de toute la famille
 const selectedPersonId = ref(null)
 
 const weekdayLabels = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
@@ -199,7 +201,7 @@ const occurrencesByDay = computed(() => {
   const map = {}
   const visible = selectedPersonId.value === null
     ? occurrences.value
-    : occurrences.value.filter(o => o.personId === selectedPersonId.value || o.personId === null)
+    : occurrences.value.filter(o => !o.personIds.length || o.personIds.includes(selectedPersonId.value))
   for (const occ of visible) {
     if (!map[occ.date]) map[occ.date] = []
     map[occ.date].push(occ)
@@ -207,13 +209,13 @@ const occurrencesByDay = computed(() => {
   return map
 })
 
-// Une etoile par tache cochee "c'est fait" dans le mois affiche
+// Une etoile par tache cochee "c'est fait" dans le mois affiche, pour chacune de ses personnes
 const starsByPerson = computed(() => {
   const monthPrefix = toIso(current.value).slice(0, 7)
   const stars = {}
   for (const occ of occurrences.value) {
-    if (occ.done && occ.personId !== null && occ.date.startsWith(monthPrefix)) {
-      stars[occ.personId] = (stars[occ.personId] || 0) + 1
+    if (occ.done && occ.date.startsWith(monthPrefix)) {
+      for (const id of occ.personIds) stars[id] = (stars[id] || 0) + 1
     }
   }
   return stars
@@ -277,11 +279,17 @@ async function toggleDone(occ) {
 }
 
 function occKey(occ) {
-  return occ.eventId === null ? `bday-${occ.personId}-${occ.date}` : `${occ.eventId}-${occ.date}`
+  return occ.eventId === null ? `bday-${occ.personIds[0]}-${occ.date}` : `${occ.eventId}-${occ.date}`
 }
+// Plusieurs personnes : une bande de couleur par personne, texte blanc ombre pour rester lisible
 function pillStyle(occ) {
-  const bg = occ.color || FAMILY_COLOR
-  return { background: bg, color: textColorOn(bg) }
+  const colors = colorsOf(occ)
+  if (colors.length === 1) return { background: colors[0], color: textColorOn(colors[0]) }
+  return { background: stripes(colors), color: '#fff', textShadow: '0 0 3px rgba(0, 0, 0, 0.75)' }
+}
+// Liseré a gauche de la ligne : a rayures (une bande par personne) s'il y en a plusieurs
+function rowStyle(occ) {
+  return stripedBorder(colorsOf(occ), 'var(--surface-2)', '180deg')
 }
 // Periode sur plusieurs jours : la bande se prolonge vers le jour voisin (dans la meme semaine)
 function spanClasses(occ, day) {

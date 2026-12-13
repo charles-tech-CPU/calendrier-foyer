@@ -227,7 +227,7 @@ class EventServiceTest {
         Event e = event(1L, "Danse", LocalDate.of(2026, 3, 4), null, RecurrenceFrequency.NONE);
         e.setColor("#000000");
         e.setCategory(sport());
-        e.setPerson(caitlyn());
+        e.getPersons().add(caitlyn());
         when(eventRepository.findRelevantForRange(eq(MARCH_1), eq(MARCH_31), any()))
                 .thenReturn(List.of(e));
 
@@ -235,7 +235,7 @@ class EventServiceTest {
                 eventService.occurrencesInRange(MARCH_1, MARCH_31).get(0);
 
         assertThat(occ.color()).isEqualTo("#e91e63");
-        assertThat(occ.personId()).isEqualTo(7L);
+        assertThat(occ.personIds()).containsExactly(7L);
         assertThat(occ.categoryId()).isEqualTo(3L);
         assertThat(occ.icon()).isEqualTo("⚽");
     }
@@ -254,6 +254,7 @@ class EventServiceTest {
         assertThat(birthday.categoryId()).isNull();
         assertThat(birthday.icon()).isEqualTo(EventService.BIRTHDAY_ICON);
         assertThat(birthday.color()).isEqualTo("#e91e63");
+        assertThat(birthday.personIds()).containsExactly(7L);
     }
 
     @Test
@@ -285,18 +286,93 @@ class EventServiceTest {
         return c;
     }
 
+    private static Person charles() {
+        Person p = new Person();
+        p.setId(2L);
+        p.setFirstName("Charles");
+        p.setLastName("Graire");
+        p.setBirthDate(LocalDate.of(1985, 6, 1));
+        p.setColor("#2196f3");
+        return p;
+    }
+
+    private static EventCreateDto dtoFor(List<Long> personIds) {
+        return new EventCreateDto(
+                "Dentiste", null, null, null, true, MARCH_1, null, null, null, null, null, null, null, personIds, null,
+                null);
+    }
+
     @Test
     void creerUnEvenementPourUnePersonne() {
-        when(personRepository.findById(7L)).thenReturn(Optional.of(caitlyn()));
+        when(personRepository.findAllById(any())).thenReturn(List.of(caitlyn()));
         when(categoryRepository.findById(3L)).thenReturn(Optional.of(sport()));
         when(eventRepository.save(any(Event.class))).thenAnswer(inv -> inv.getArgument(0));
         EventCreateDto dto = new EventCreateDto(
-                "Dentiste", null, null, null, true, MARCH_1, null, null, null, null, null, null, 3L, 7L, null, null);
+                "Dentiste", null, null, null, true, MARCH_1, null, null, null, null, null, null, 3L, List.of(7L), null,
+                null);
 
         EventDto created = eventService.create(dto);
 
-        assertThat(created.personId()).isEqualTo(7L);
+        assertThat(created.personIds()).containsExactly(7L);
         assertThat(created.categoryId()).isEqualTo(3L);
+    }
+
+    @Test
+    void creerUnEvenementPourPlusieursPersonnesTrieesParPrenom() {
+        when(personRepository.findAllById(any())).thenReturn(List.of(caitlyn(), charles()));
+        when(eventRepository.save(any(Event.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        EventDto created = eventService.create(dtoFor(List.of(2L, 7L, 7L)));
+
+        assertThat(created.personIds()).containsExactly(7L, 2L);
+    }
+
+    @Test
+    void sansPersonneLEvenementEstPourTouteLaFamille() {
+        when(eventRepository.save(any(Event.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        assertThat(eventService.create(dtoFor(null)).personIds()).isEmpty();
+        assertThat(eventService.create(dtoFor(List.of())).personIds()).isEmpty();
+        verify(personRepository, never()).findAllById(any());
+    }
+
+    @Test
+    void modifierLesPersonnesRemplaceLaSelection() {
+        Event existing = event(1L, "Ancien", MARCH_1, null, RecurrenceFrequency.NONE);
+        existing.getPersons().add(caitlyn());
+        when(eventRepository.findById(1L)).thenReturn(Optional.of(existing));
+        when(personRepository.findAllById(any())).thenReturn(List.of(charles()));
+        when(eventRepository.save(existing)).thenReturn(existing);
+
+        assertThat(eventService.update(1L, dtoFor(List.of(2L))).personIds()).containsExactly(2L);
+    }
+
+    @Test
+    void unEvenementDePlusieursPersonnesPrendLaCouleurDeLaPremiereParPrenom() {
+        Event e = event(1L, "Piscine", LocalDate.of(2026, 3, 4), null, RecurrenceFrequency.NONE);
+        e.setColor("#000000");
+        e.getPersons().add(charles());
+        e.getPersons().add(caitlyn());
+        when(eventRepository.findRelevantForRange(eq(MARCH_1), eq(MARCH_31), any()))
+                .thenReturn(List.of(e));
+
+        EventOccurrenceDto occ = eventService.occurrencesInRange(MARCH_1, MARCH_31).get(0);
+
+        assertThat(occ.personIds()).containsExactly(7L, 2L);
+        assertThat(occ.color()).isEqualTo("#e91e63");
+    }
+
+    @Test
+    void unEvenementDeTouteLaFamilleGardeSaCouleur() {
+        Event e = event(1L, "Repas", LocalDate.of(2026, 3, 4), null, RecurrenceFrequency.NONE);
+        e.setColor("#123456");
+        when(eventRepository.findRelevantForRange(eq(MARCH_1), eq(MARCH_31), any()))
+                .thenReturn(List.of(e));
+
+        EventOccurrenceDto occ = eventService.occurrencesInRange(MARCH_1, MARCH_31).get(0);
+
+        assertThat(occ.personIds()).isEmpty();
+        assertThat(occ.color()).isEqualTo("#123456");
     }
 
     @Test
@@ -318,11 +394,13 @@ class EventServiceTest {
 
     @Test
     void unePersonneInconnueEstRefusee() {
-        when(personRepository.findById(99L)).thenReturn(Optional.empty());
-        EventCreateDto dto = new EventCreateDto(
-                "X", null, null, null, true, MARCH_1, null, null, null, null, null, null, null, 99L, null, null);
+        when(personRepository.findAllById(any())).thenReturn(List.of(caitlyn()));
+        EventCreateDto dto = dtoFor(List.of(7L, 99L));
 
-        assertThatThrownBy(() -> eventService.create(dto)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> eventService.create(dto))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("99");
+        verify(eventRepository, never()).save(any());
     }
 
     @Test

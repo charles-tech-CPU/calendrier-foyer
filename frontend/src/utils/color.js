@@ -14,3 +14,22 @@ export const PERSON_PALETTE = [
 ]
 
 export const FAMILY_COLOR = '#4a90d9'
+
+// Bandes nettes, une par couleur (ex: un evenement pour plusieurs personnes).
+export function stripes(colors, angle = '90deg') {
+  if (colors.length === 1) return colors[0]
+  const step = 100 / colors.length
+  const bands = colors.map((c, i) => `${c} ${(i * step).toFixed(2)}% ${((i + 1) * step).toFixed(2)}%`)
+  return `linear-gradient(${angle}, ${bands.join(', ')})`
+}
+
+// Bordure d'une couleur, ou a rayures s'il y en a plusieurs. Compatible avec
+// border-radius : le degrade peint toute la boite (border-box), puis la surface
+// est repeinte par-dessus a l'interieur (padding-box).
+export function stripedBorder(colors, surface, angle = '90deg') {
+  if (colors.length < 2) return { borderColor: colors[0] }
+  return {
+    borderColor: 'transparent',
+    background: `linear-gradient(${surface}, ${surface}) padding-box, ${stripes(colors, angle)} border-box`
+  }
+}

@@ -3,6 +3,8 @@ package com.charles.calendrierfoyer.domain;
 import jakarta.persistence.*;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.HashSet;
+import java.util.Set;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -91,10 +93,13 @@ public class Event {
     private Category category;
 
     /**
-     * Personne concernee (optionnelle). Si renseignee, l'evenement s'affiche avec
-     * la couleur de cette personne plutot qu'avec sa propre couleur.
+     * Personnes concernees. Vide = toute la famille (l'evenement garde sa propre
+     * couleur) ; sinon il s'affiche avec la couleur de ses personnes.
      */
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "person_id")
-    private Person person;
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+            name = "event_person",
+            joinColumns = @JoinColumn(name = "event_id"),
+            inverseJoinColumns = @JoinColumn(name = "person_id"))
+    private Set<Person> persons = new HashSet<>();
 }

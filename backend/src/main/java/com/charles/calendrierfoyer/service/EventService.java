@@ -18,6 +18,8 @@ import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -30,6 +32,10 @@ public class EventService {
 
     /** Icone des anniversaires generes automatiquement a partir des dates de naissance. */
     static final String BIRTHDAY_ICON = "🎂";
+
+    /** Ordre d'affichage des personnes d'un evenement : par prenom, comme la liste des personnes. */
+    private static final Comparator<Person> BY_FIRST_NAME =
+            Comparator.comparing(Person::getFirstName, String.CASE_INSENSITIVE_ORDER).thenComparing(Person::getId);
 
     /** Duree maximale d'une periode (ex: vacances), en jours. */
     static final int MAX_PERIOD_DAYS = 366;
@@ -155,7 +161,7 @@ public class EventService {
                         true,
                         null,
                         BIRTHDAY_ICON,
-                        p.getId(),
+                        List.of(p.getId()),
                         null,
                         false,
                         null,
@@ -167,14 +173,14 @@ public class EventService {
 
     private static EventOccurrenceDto toOccurrence(Event e, LocalDate date, RecurrenceService.Span span, boolean done) {
         boolean period = span.end().isAfter(span.start());
-        Person person = e.getPerson();
+        List<Person> persons = sortedPersons(e);
         Category category = e.getCategory();
         return new EventOccurrenceDto(
                 e.getId(),
                 e.getTitle(),
                 e.getDescription(),
                 e.getLocation(),
-                person != null ? person.getColor() : e.getColor(),
+                persons.isEmpty() ? e.getColor() : persons.get(0).getColor(),
                 e.isAllDay(),
                 date,
                 e.getStartTime(),
@@ -182,7 +188,7 @@ public class EventService {
                 e.getRecurrenceFrequency() != RecurrenceFrequency.NONE,
                 category != null ? category.getId() : null,
                 category != null ? category.getIcon() : null,
-                person != null ? person.getId() : null,
+                persons.stream().map(Person::getId).toList(),
                 // Pour une periode, le rappel ne concerne que le premier jour
                 period && !date.equals(span.start()) ? null : e.getReminderMinutes(),
                 done,
@@ -218,11 +224,7 @@ public class EventService {
                 dto.recurrenceFrequency() == null ? RecurrenceFrequency.NONE : dto.recurrenceFrequency();
         int interval =
                 (dto.recurrenceInterval() == null || dto.recurrenceInterval() < 1) ? 1 : dto.recurrenceInterval();
-        Person person = dto.personId() == null
-                ? null
-                : personRepository
-                        .findById(dto.personId())
-                        .orElseThrow(() -> new IllegalArgumentException("Personne introuvable: " + dto.personId()));
+        Set<Person> persons = findPersons(dto.personIds());
         Category category = dto.categoryId() == null
                 ? null
                 : categoryRepository
@@ -243,8 +245,31 @@ public class EventService {
         e.setRecurrenceDaysOfWeek(frequency == RecurrenceFrequency.WEEKLY ? dto.recurrenceDaysOfWeek() : null);
         e.setRecurrenceEndDate(frequency == RecurrenceFrequency.NONE ? null : dto.recurrenceEndDate());
         e.setCategory(category);
-        e.setPerson(person);
+        e.getPersons().clear();
+        e.getPersons().addAll(persons);
         e.setReminderMinutes(dto.reminderMinutes());
+    }
+
+    /** Null ou vide = toute la famille ; chaque personne doit exister (les doublons sont ignores). */
+    private Set<Person> findPersons(List<Long> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Set.of();
+        }
+        Set<Long> wanted = new LinkedHashSet<>(ids);
+        if (wanted.contains(null)) {
+            throw new IllegalArgumentException("Personne introuvable: null");
+        }
+        Set<Person> found = new HashSet<>(personRepository.findAllById(wanted));
+        if (found.size() != wanted.size()) {
+            Set<Long> missing = new LinkedHashSet<>(wanted);
+            found.forEach(p -> missing.remove(p.getId()));
+            throw new IllegalArgumentException("Personne introuvable: " + missing);
+        }
+        return found;
+    }
+
+    private static List<Person> sortedPersons(Event e) {
+        return e.getPersons().stream().sorted(BY_FIRST_NAME).toList();
     }
 
     private static EventDto toDto(Event e) {
@@ -263,7 +288,7 @@ public class EventService {
                 e.getRecurrenceDaysOfWeek(),
                 e.getRecurrenceEndDate(),
                 e.getCategory() != null ? e.getCategory().getId() : null,
-                e.getPerson() != null ? e.getPerson().getId() : null,
+                sortedPersons(e).stream().map(Person::getId).toList(),
                 e.getReminderMinutes(),
                 e.getEndDate());
     }

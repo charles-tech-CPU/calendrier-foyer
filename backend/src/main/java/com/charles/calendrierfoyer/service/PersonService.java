@@ -69,11 +69,15 @@ public class PersonService {
         return toDto(personRepository.save(p), photoRepository.existsById(id));
     }
 
-    /** Les evenements de la personne sont conserves (sans personne, avec sa couleur) ; sa photo est supprimee. */
+    /**
+     * Les evenements de la personne sont conserves : elle en est simplement retiree,
+     * et ceux dont elle etait la seule personne gardent sa couleur. Sa photo est supprimee.
+     */
     @Transactional
     public void delete(Long id) {
         Person p = getOrThrow(id);
-        eventRepository.detachPerson(id, p.getColor());
+        eventRepository.keepColorOfEventsOnlyFor(id, p.getColor());
+        eventRepository.detachPerson(id);
         personRepository.delete(p);
     }
 

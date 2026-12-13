@@ -26,14 +26,15 @@
           </button>
         </div>
 
-        <!-- 2. Pour qui ? (photos) -->
-        <label>Pour qui ?</label>
+        <!-- 2. Pour qui ? (photos) : une ou plusieurs personnes, ou toute la famille -->
+        <label>Pour qui ? <span class="hint-inline">(touche plusieurs photos si besoin)</span></label>
         <div class="tile-grid persons">
           <button
             type="button"
             class="tile"
-            :class="{ selected: form.personId === null }"
-            @click="form.personId = null"
+            :class="{ selected: !form.personIds.length }"
+            :aria-pressed="!form.personIds.length"
+            @click="form.personIds = []"
           >
             <PersonAvatar :person="null" :size="56" />
             <span class="tile-label">Toute la famille</span>
@@ -42,10 +43,12 @@
             v-for="p in persons" :key="p.id"
             type="button"
             class="tile"
-            :class="{ selected: form.personId === p.id }"
-            :style="form.personId === p.id ? { borderColor: p.color } : {}"
-            @click="form.personId = p.id"
+            :class="{ selected: form.personIds.includes(p.id) }"
+            :aria-pressed="form.personIds.includes(p.id)"
+            :style="form.personIds.includes(p.id) ? { borderColor: p.color } : {}"
+            @click="togglePerson(p.id)"
           >
+            <span v-if="form.personIds.includes(p.id)" class="tile-check" :style="{ background: p.color }">✔</span>
             <PersonAvatar :person="p" :size="56" />
             <span class="tile-label">{{ p.firstName }}</span>
           </button>
@@ -111,8 +114,8 @@
         <label for="event-8">Description (optionnel)</label>
         <textarea id="event-8" v-model="form.description"></textarea>
 
-        <!-- La couleur d'un evenement personnel est celle de la personne -->
-        <template v-if="form.personId === null">
+        <!-- La couleur d'un evenement personnel est celle de ses personnes -->
+        <template v-if="!form.personIds.length">
           <label for="event-9">Couleur</label>
           <input id="event-9" v-model="form.color" type="color" style="padding:4px; max-width:100px" />
         </template>
@@ -222,7 +225,7 @@ const ALL_DAY_REMINDERS = [
 
 const form = reactive({
   title: '', description: '', location: '', color: FAMILY_COLOR,
-  categoryId: null, personId: props.defaultPersonId, reminderMinutes: 0,
+  categoryId: null, personIds: props.defaultPersonId === null ? [] : [props.defaultPersonId], reminderMinutes: 0,
   isPeriod: false, endDate: '',
   allDay: true, startDate: props.defaultDate, startTime: '09:00', endTime: '',
   recurrenceFrequency: 'NONE', recurrenceInterval: 1, selectedDays: [], recurrenceEndDate: ''
@@ -235,7 +238,7 @@ if (isEditing.value) {
     form.location = e.location || ''
     form.color = e.color || FAMILY_COLOR
     form.categoryId = e.categoryId ?? null
-    form.personId = e.personId ?? null
+    form.personIds = [...(e.personIds || [])]
     form.reminderMinutes = e.reminderMinutes ?? null
     form.allDay = e.allDay
     form.startDate = e.startDate
@@ -249,6 +252,13 @@ if (isEditing.value) {
     form.selectedDays = e.recurrenceDaysOfWeek ? e.recurrenceDaysOfWeek.split(',') : []
     form.recurrenceEndDate = e.recurrenceEndDate || ''
   })
+}
+
+// Toucher une photo l'ajoute ou la retire ; retirer la derniere revient a "toute la famille"
+function togglePerson(id) {
+  form.personIds = form.personIds.includes(id)
+    ? form.personIds.filter(x => x !== id)
+    : [...form.personIds, id]
 }
 
 // Une periode est toujours en journee entiere ; on propose par defaut une semaine
@@ -313,9 +323,9 @@ async function save() {
     title: form.title,
     description: form.description || null,
     location: form.location || null,
-    color: form.personId === null ? (form.color || null) : null,
+    color: form.personIds.length ? null : (form.color || null),
     categoryId: form.categoryId,
-    personId: form.personId,
+    personIds: form.personIds,
     reminderMinutes: form.reminderMinutes,
     allDay: form.isPeriod || form.allDay,
     endDate: form.isPeriod ? form.endDate : null,
@@ -347,6 +357,16 @@ async function remove() {
 </script>
 
 <style scoped>
+.hint-inline { font-weight: 400; color: var(--text-muted); font-size: 14px; }
+.persons .tile { position: relative; }
+/* Coche sur chaque personne choisie : on voit d'un coup d'oeil qu'on peut en choisir plusieurs */
+.tile-check {
+  position: absolute; top: 4px; right: 6px;
+  width: 24px; height: 24px; border-radius: 50%;
+  color: #fff; font-size: 14px; font-weight: 800;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 0 0 2px var(--surface);
+}
 .choice-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .choice {
   background: var(--surface-2); color: var(--text); border: 3px solid transparent;

@@ -21,10 +21,16 @@ function spokenTime(t) {
   return m === 0 ? `${h} heures` : `${h} heures ${m}`
 }
 
+// "Charles", "Charles et Caitlyn", "Charles, Caitlyn et Marie"
+function joinNames(names) {
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} et ${names[names.length - 1]}`
+}
+
 // Phrase decrivant une occurrence, ex: "Dentiste, pour Caitlyn, samedi 12 octobre, a 9 heures 30."
-export function describeOccurrence(occ, person, { withDate = true } = {}) {
+// persons : les personnes de l'evenement (vide = toute la famille, non precise).
+export function describeOccurrence(occ, persons, { withDate = true } = {}) {
   const parts = [occ.title]
-  if (person) parts.push(`pour ${person.firstName}`)
+  if (persons.length) parts.push(`pour ${joinNames(persons.map(p => p.firstName))}`)
   const longDate = iso => {
     const [y, mo, d] = iso.split('-').map(Number)
     return new Date(y, mo - 1, d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' })

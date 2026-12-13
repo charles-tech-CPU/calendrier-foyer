@@ -2,12 +2,14 @@ package com.charles.calendrierfoyer.dto;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.util.List;
 
 /**
  * Une occurrence concrete affichee sur le calendrier (une date precise).
  * eventId est nul pour un anniversaire genere automatiquement a partir de la
  * date de naissance d'une personne (il n'y a alors aucun evenement a modifier).
- * color est la couleur effective : celle de la personne si l'evenement en a une.
+ * color est la couleur effective : celle de la premiere personne (par prenom) si
+ * l'evenement en a, sinon la sienne. personIds est vide pour toute la famille.
  * icon est l'icone a afficher (celle de la categorie, nulle si aucune).
  * done indique que cette occurrence precise a ete cochee "c'est fait".
  * spanStart / spanEnd : premier et dernier jour de la periode dont fait partie
@@ -26,7 +28,7 @@ public record EventOccurrenceDto(
         boolean recurring,
         Long categoryId,
         String icon,
-        Long personId,
+        List<Long> personIds,
         Integer reminderMinutes,
         boolean done,
         LocalDate spanStart,

@@ -18,7 +18,7 @@ public interface EventRepository extends JpaRepository<Event, Long> {
      *   duree maximale d'une periode, pour ne pas rater une periode deja commencee).
      *   Filtrage large : l'expansion exacte se fait ensuite en Java via RecurrenceService.
      */
-    @Query("SELECT e FROM Event e LEFT JOIN FETCH e.person LEFT JOIN FETCH e.category WHERE "
+    @Query("SELECT e FROM Event e LEFT JOIN FETCH e.persons LEFT JOIN FETCH e.category WHERE "
             + "(e.recurrenceFrequency = com.charles.calendrierfoyer.domain.RecurrenceFrequency.NONE "
             + "   AND e.startDate <= :to AND COALESCE(e.endDate, e.startDate) >= :from) "
             + "OR (e.recurrenceFrequency <> com.charles.calendrierfoyer.domain.RecurrenceFrequency.NONE "
@@ -28,10 +28,20 @@ public interface EventRepository extends JpaRepository<Event, Long> {
             @Param("from") LocalDate from, @Param("to") LocalDate to, @Param("earliestStart") LocalDate earliestStart);
 
     /**
-     * Avant de supprimer une personne : ses evenements restent, sans personne,
-     * mais gardent la couleur qu'ils avaient a l'ecran.
+     * Avant de supprimer une personne : les evenements dont elle etait la seule
+     * personne deviennent "toute la famille" en gardant la couleur qu'ils avaient a l'ecran.
      */
     @Modifying
-    @Query("UPDATE Event e SET e.person = null, e.color = :color WHERE e.person.id = :personId")
-    void detachPerson(@Param("personId") Long personId, @Param("color") String color);
+    @Query(
+            value = "UPDATE event SET color = :color WHERE id IN "
+                    + "(SELECT event_id FROM event_person WHERE person_id = :personId) "
+                    + "AND NOT EXISTS (SELECT 1 FROM event_person o "
+                    + "  WHERE o.event_id = event.id AND o.person_id <> :personId)",
+            nativeQuery = true)
+    void keepColorOfEventsOnlyFor(@Param("personId") Long personId, @Param("color") String color);
+
+    /** Retire la personne de tous ses evenements (les autres personnes y restent). */
+    @Modifying
+    @Query(value = "DELETE FROM event_person WHERE person_id = :personId", nativeQuery = true)
+    void detachPerson(@Param("personId") Long personId);
 }
