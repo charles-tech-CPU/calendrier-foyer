@@ -298,7 +298,21 @@ class EventServiceTest {
 
     private static EventCreateDto dtoFor(List<Long> personIds) {
         return new EventCreateDto(
-                "Dentiste", null, null, null, true, MARCH_1, null, null, null, null, null, null, null, personIds, null,
+                "Dentiste",
+                null,
+                null,
+                null,
+                true,
+                MARCH_1,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                personIds,
+                null,
                 null);
     }
 
@@ -308,7 +322,21 @@ class EventServiceTest {
         when(categoryRepository.findById(3L)).thenReturn(Optional.of(sport()));
         when(eventRepository.save(any(Event.class))).thenAnswer(inv -> inv.getArgument(0));
         EventCreateDto dto = new EventCreateDto(
-                "Dentiste", null, null, null, true, MARCH_1, null, null, null, null, null, null, 3L, List.of(7L), null,
+                "Dentiste",
+                null,
+                null,
+                null,
+                true,
+                MARCH_1,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                3L,
+                List.of(7L),
+                null,
                 null);
 
         EventDto created = eventService.create(dto);
@@ -356,7 +384,8 @@ class EventServiceTest {
         when(eventRepository.findRelevantForRange(eq(MARCH_1), eq(MARCH_31), any()))
                 .thenReturn(List.of(e));
 
-        EventOccurrenceDto occ = eventService.occurrencesInRange(MARCH_1, MARCH_31).get(0);
+        EventOccurrenceDto occ =
+                eventService.occurrencesInRange(MARCH_1, MARCH_31).get(0);
 
         assertThat(occ.personIds()).containsExactly(7L, 2L);
         assertThat(occ.color()).isEqualTo("#e91e63");
@@ -369,7 +398,8 @@ class EventServiceTest {
         when(eventRepository.findRelevantForRange(eq(MARCH_1), eq(MARCH_31), any()))
                 .thenReturn(List.of(e));
 
-        EventOccurrenceDto occ = eventService.occurrencesInRange(MARCH_1, MARCH_31).get(0);
+        EventOccurrenceDto occ =
+                eventService.occurrencesInRange(MARCH_1, MARCH_31).get(0);
 
         assertThat(occ.personIds()).isEmpty();
         assertThat(occ.color()).isEqualTo("#123456");

@@ -9,7 +9,8 @@ import org.springframework.web.servlet.config.annotation.CorsRegistry;
 
 class WebConfigTest {
 
-    private static final String[] DEFAULTS = {"http://*:5177", "https://*.ts.net:[*]", "http://*:5178", "http://*:8185"};
+    private static final String[] DEFAULTS = {"http://*:5177", "https://*.ts.net:[*]", "http://*:5178", "http://*:8185"
+    };
 
     /** Expose la configuration CORS enregistree (methode protegee de CorsRegistry). */
     private static final class InspectableCorsRegistry extends CorsRegistry {

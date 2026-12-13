@@ -34,8 +34,9 @@ public class EventService {
     static final String BIRTHDAY_ICON = "🎂";
 
     /** Ordre d'affichage des personnes d'un evenement : par prenom, comme la liste des personnes. */
-    private static final Comparator<Person> BY_FIRST_NAME =
-            Comparator.comparing(Person::getFirstName, String.CASE_INSENSITIVE_ORDER).thenComparing(Person::getId);
+    private static final Comparator<Person> BY_FIRST_NAME = Comparator.comparing(
+                    Person::getFirstName, String.CASE_INSENSITIVE_ORDER)
+            .thenComparing(Person::getId);
 
     /** Duree maximale d'une periode (ex: vacances), en jours. */
     static final int MAX_PERIOD_DAYS = 366;
