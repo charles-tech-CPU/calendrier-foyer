@@ -6,8 +6,18 @@
   </header>
 
   <main>
-    <p class="hint">Touche une catégorie pour changer son nom ou son icône.</p>
-    <div class="tile-grid big">
+    <div v-if="error" class="error-banner" role="alert">
+      <span>⚠️ {{ error }}</span>
+      <button class="secondary" :disabled="loading" @click="reload">Réessayer</button>
+    </div>
+
+    <p v-if="loading && !loaded" class="loading-hint">Chargement des catégories…</p>
+    <p v-else-if="loaded && !categories.length" class="empty-hint">
+      Aucune catégorie pour l'instant. Touche « ➕ Nouvelle » pour en créer une.
+    </p>
+    <p v-else-if="loaded" class="hint">Touche une catégorie pour changer son nom ou son icône.</p>
+
+    <div v-if="loaded" class="tile-grid big">
       <button v-for="c in categories" :key="c.id" class="tile" @click="openEdit(c)">
         <span class="tile-icon">{{ c.icon }}</span>
         <span class="tile-label">{{ c.name }}</span>
@@ -35,7 +45,7 @@ import CategoryModal from '../components/CategoryModal.vue'
 import { useCategories } from '../composables/useCategories'
 
 const router = useRouter()
-const { categories, reload } = useCategories()
+const { categories, loading, error, loaded, reload } = useCategories()
 const showModal = ref(false)
 const editing = ref(null)
 

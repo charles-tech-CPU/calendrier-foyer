@@ -38,7 +38,20 @@
   </nav>
 
   <main>
-    <div class="calendar-grid">
+    <div v-if="loadError || personsError" class="error-banner" role="alert">
+      <span>
+        ⚠️ {{ loadError || personsError }}
+        <template v-if="loadError && loadedRange"> (affichage de la dernière version connue)</template>
+      </span>
+      <button class="secondary" :disabled="loading" @click="retry">Réessayer</button>
+    </div>
+    <p v-if="loading && !loadedRange" class="loading-hint">Chargement du calendrier…</p>
+    <p v-else-if="loading" class="sr-only" role="status">Mise à jour du calendrier…</p>
+    <p v-if="loadedRange && !loading && !loadError && !occurrences.length" class="empty-hint month-empty">
+      Aucun évènement ce mois-ci. Touche un jour pour en ajouter un.
+    </p>
+
+    <div class="calendar-grid" :class="{ stale: !loadedRange }">
       <div v-for="w in weekdayLabels" :key="w" class="weekday-label">{{ w }}</div>
       <div
         v-for="day in gridDays" :key="day.iso"
@@ -80,6 +93,7 @@
       <p v-if="!(occurrencesByDay[selectedDay] || []).length" class="empty-hint">
         Aucun évènement ce jour-là.
       </p>
+      <p v-if="actionError" class="error" role="alert">⚠️ {{ actionError }}</p>
 
       <div
         v-for="occ in occurrencesByDay[selectedDay] || []"
@@ -144,7 +158,7 @@
 import { PORTAL_URL } from '../portal'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import api from '../services/api'
+import api, { errorMessage } from '../services/api'
 import EventModal from '../components/EventModal.vue'
 import PersonAvatar from '../components/PersonAvatar.vue'
 import PersonAvatars from '../components/PersonAvatars.vue'
@@ -159,7 +173,7 @@ import { canSpeak, describeOccurrence, speak } from '../utils/speech'
 const AUTO_REFRESH_MS = 5 * 60 * 1000
 
 const router = useRouter()
-const { persons, personsOf, colorsOf } = usePersons()
+const { persons, error: personsError, reload: reloadPersons, personsOf, colorsOf } = usePersons()
 // null = tout le monde ; sinon on ne montre que les evenements de cette personne (seule ou avec d'autres)
 // + ceux de toute la famille
 const selectedPersonId = ref(null)
@@ -168,6 +182,16 @@ const weekdayLabels = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim']
 const current = ref(startOfMonth(new Date()))
 const today = ref(toIso(new Date()))
 const occurrences = ref([])
+// Etat du chargement des occurrences du mois affiche
+const loading = ref(false)
+const loadError = ref('')
+// Mois (AAAA-MM) dont les occurrences sont actuellement affichees ; null avant le premier succes
+const loadedRange = ref(null)
+// Erreur d'une action dans le panneau du jour (cocher "c'est fait")
+const actionError = ref('')
+// Numero de la derniere demande : une reponse plus ancienne (mois precedent, arrivee
+// en retard) ne doit pas ecraser celle du mois affiche
+let loadSeq = 0
 const selectedDay = ref(null)
 const showModal = ref(false)
 const editingEventId = ref(null)
@@ -223,7 +247,31 @@ const starsByPerson = computed(() => {
 
 async function load() {
   const days = gridDays.value
-  occurrences.value = await api.getOccurrences(days[0].date, days[days.length - 1].date)
+  const month = toIso(current.value).slice(0, 7)
+  const seq = ++loadSeq
+  // Changement de mois : on vide la grille plutot que d'afficher l'ancien mois sous le nouveau titre
+  if (loadedRange.value !== month) {
+    occurrences.value = []
+    loadedRange.value = null
+  }
+  loading.value = true
+  try {
+    const result = await api.getOccurrences(days[0].date, days[days.length - 1].date)
+    if (seq !== loadSeq) return
+    occurrences.value = result
+    loadedRange.value = month
+    loadError.value = ''
+  } catch (e) {
+    if (seq !== loadSeq) return
+    loadError.value = errorMessage(e, 'Impossible de charger le calendrier.')
+  } finally {
+    if (seq === loadSeq) loading.value = false
+  }
+}
+
+function retry() {
+  if (personsError.value) void reloadPersons()
+  void load()
 }
 
 function previousMonth() {
@@ -237,6 +285,7 @@ function goToday() {
 }
 
 function openDayPanel(iso) {
+  actionError.value = ''
   selectedDay.value = iso
 }
 function openNewEvent(iso) {
@@ -264,6 +313,7 @@ function onSavedOrDeleted() {
 async function toggleDone(occ) {
   const done = !occ.done
   occ.done = done
+  actionError.value = ''
   try {
     if (done) {
       await api.markDone(occ.eventId, occ.date)
@@ -273,8 +323,11 @@ async function toggleDone(occ) {
       await api.unmarkDone(occ.eventId, occ.date)
     }
     refreshReminders()
-  } catch {
+  } catch (e) {
     occ.done = !done
+    actionError.value = errorMessage(
+      e, done ? 'Impossible de cocher cette tâche.' : 'Impossible de décocher cette tâche.'
+    )
   }
 }
 

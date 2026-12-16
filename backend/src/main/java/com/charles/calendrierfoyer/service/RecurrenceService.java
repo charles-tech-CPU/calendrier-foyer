@@ -117,6 +117,27 @@ public class RecurrenceService {
         return ym.atDay(day);
     }
 
+    /**
+     * Jours d'une recurrence hebdomadaire saisis ("mon, WED") remis au format stocke
+     * ("MON,WED"), ou null si aucun jour (= le jour de la date de debut).
+     *
+     * @throws IllegalArgumentException si un code de jour est inconnu
+     */
+    public static String normalizeDaysOfWeek(String csv) {
+        if (csv == null || csv.isBlank()) {
+            return null;
+        }
+        List<String> codes = new ArrayList<>();
+        for (String token : csv.split(",")) {
+            String code = token.trim().toUpperCase(Locale.ROOT);
+            if (!code.isEmpty()) {
+                mapDay(code);
+                codes.add(code);
+            }
+        }
+        return codes.isEmpty() ? null : String.join(",", codes);
+    }
+
     private Set<DayOfWeek> parseDaysOfWeek(String csv, DayOfWeek fallback) {
         if (csv == null || csv.isBlank()) {
             return EnumSet.of(fallback);
@@ -128,7 +149,7 @@ public class RecurrenceService {
         return result.isEmpty() ? EnumSet.of(fallback) : result;
     }
 
-    private DayOfWeek mapDay(String code) {
+    private static DayOfWeek mapDay(String code) {
         return switch (code) {
             case "MON" -> DayOfWeek.MONDAY;
             case "TUE" -> DayOfWeek.TUESDAY;

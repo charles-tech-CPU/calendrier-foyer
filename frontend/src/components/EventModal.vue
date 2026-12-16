@@ -6,7 +6,13 @@
         <button class="icon secondary" @click="$emit('close')">✕</button>
       </div>
 
-      <form @submit.prevent="save">
+      <p v-if="loadingEvent" class="loading-hint">Chargement de l'évènement…</p>
+      <div v-else-if="loadError" class="error-banner" role="alert">
+        <span>⚠️ {{ loadError }}</span>
+        <button type="button" class="secondary" @click="loadEvent">Réessayer</button>
+      </div>
+
+      <form v-else @submit.prevent="save">
         <!-- 1. C'est quoi ? (grosses icones) -->
         <label>C'est quoi ?</label>
         <div class="tile-grid">
@@ -25,6 +31,10 @@
             <span class="tile-label">Nouvelle</span>
           </button>
         </div>
+        <p v-if="categoriesError" class="error">
+          ⚠️ {{ categoriesError }}
+          <button type="button" class="secondary" @click="reloadCategories">Réessayer</button>
+        </p>
 
         <!-- 2. Pour qui ? (photos) : une ou plusieurs personnes, ou toute la famille -->
         <label>Pour qui ? <span class="hint-inline">(touche plusieurs photos si besoin)</span></label>
@@ -53,7 +63,11 @@
             <span class="tile-label">{{ p.firstName }}</span>
           </button>
         </div>
-        <p v-if="!persons.length" class="hint">
+        <p v-if="personsError" class="error">
+          ⚠️ {{ personsError }}
+          <button type="button" class="secondary" @click="reloadPersons">Réessayer</button>
+        </p>
+        <p v-else-if="personsLoaded && !persons.length" class="hint">
           Ajoute les membres de la famille depuis l'écran « 👨‍👩‍👧 Famille » pour pouvoir leur associer des évènements.
         </p>
 
@@ -163,10 +177,10 @@
         <p v-if="error" class="error">{{ error }}</p>
 
         <div class="inline" style="margin-top:18px; justify-content:space-between">
-          <button v-if="isEditing" type="button" class="danger" @click="remove">Supprimer</button>
+          <button v-if="isEditing" type="button" class="danger" :disabled="saving" @click="remove">Supprimer</button>
           <div class="inline" style="margin-left:auto">
             <button type="button" class="secondary" @click="$emit('close')">Annuler</button>
-            <button type="submit">Enregistrer</button>
+            <button type="submit" :disabled="saving">Enregistrer</button>
           </div>
         </div>
       </form>
@@ -183,7 +197,7 @@
 
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
-import api from '../services/api'
+import api, { errorMessage } from '../services/api'
 import CategoryModal from './CategoryModal.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import { useCategories } from '../composables/useCategories'
@@ -198,11 +212,18 @@ const props = defineProps({
 })
 const emit = defineEmits(['close', 'saved', 'deleted'])
 
-const { persons } = usePersons()
-const { categories, reload: reloadCategories, byId: categoryById } = useCategories()
+const { persons, error: personsError, loaded: personsLoaded, reload: reloadPersons } = usePersons()
+const {
+  categories, error: categoriesError, reload: reloadCategories, byId: categoryById
+} = useCategories()
 const showCategoryModal = ref(false)
 const isEditing = computed(() => props.eventId !== null)
 const error = ref('')
+const saving = ref(false)
+// Chargement de l'evenement a modifier : tant qu'il n'est pas la, le formulaire
+// (rempli par defaut) est masque pour ne pas risquer d'ecraser l'evenement
+const loadingEvent = ref(false)
+const loadError = ref('')
 
 const daysOfWeek = [
   { code: 'MON', label: 'Lun' }, { code: 'TUE', label: 'Mar' }, { code: 'WED', label: 'Mer' },
@@ -231,28 +252,40 @@ const form = reactive({
   recurrenceFrequency: 'NONE', recurrenceInterval: 1, selectedDays: [], recurrenceEndDate: ''
 })
 
-if (isEditing.value) {
-  api.getEvent(props.eventId).then(e => {
-    form.title = e.title
-    form.description = e.description || ''
-    form.location = e.location || ''
-    form.color = e.color || FAMILY_COLOR
-    form.categoryId = e.categoryId ?? null
-    form.personIds = [...(e.personIds || [])]
-    form.reminderMinutes = e.reminderMinutes ?? null
-    form.allDay = e.allDay
-    form.startDate = e.startDate
-    form.isPeriod = e.endDate !== null
-    form.endDate = e.endDate || ''
-
-    form.startTime = e.startTime ? e.startTime.slice(0, 5) : '09:00'
-    form.endTime = e.endTime ? e.endTime.slice(0, 5) : ''
-    form.recurrenceFrequency = e.recurrenceFrequency
-    form.recurrenceInterval = e.recurrenceInterval
-    form.selectedDays = e.recurrenceDaysOfWeek ? e.recurrenceDaysOfWeek.split(',') : []
-    form.recurrenceEndDate = e.recurrenceEndDate || ''
-  })
+async function loadEvent() {
+  loadingEvent.value = true
+  loadError.value = ''
+  try {
+    fillForm(await api.getEvent(props.eventId))
+  } catch (e) {
+    loadError.value = errorMessage(e, "Impossible de charger cet évènement.")
+  } finally {
+    loadingEvent.value = false
+  }
 }
+
+function fillForm(e) {
+  form.title = e.title
+  form.description = e.description || ''
+  form.location = e.location || ''
+  form.color = e.color || FAMILY_COLOR
+  form.categoryId = e.categoryId ?? null
+  form.personIds = [...(e.personIds || [])]
+  form.reminderMinutes = e.reminderMinutes ?? null
+  form.allDay = e.allDay
+  form.startDate = e.startDate
+  form.isPeriod = e.endDate !== null
+  form.endDate = e.endDate || ''
+
+  form.startTime = e.startTime ? e.startTime.slice(0, 5) : '09:00'
+  form.endTime = e.endTime ? e.endTime.slice(0, 5) : ''
+  form.recurrenceFrequency = e.recurrenceFrequency
+  form.recurrenceInterval = e.recurrenceInterval
+  form.selectedDays = e.recurrenceDaysOfWeek ? e.recurrenceDaysOfWeek.split(',') : []
+  form.recurrenceEndDate = e.recurrenceEndDate || ''
+}
+
+if (isEditing.value) void loadEvent()
 
 // Toucher une photo l'ajoute ou la retire ; retirer la derniere revient a "toute la famille"
 function togglePerson(id) {
@@ -337,6 +370,7 @@ async function save() {
     recurrenceDaysOfWeek: form.recurrenceFrequency === 'WEEKLY' && form.selectedDays.length ? form.selectedDays.join(',') : null,
     recurrenceEndDate: form.recurrenceFrequency === 'NONE' ? null : (form.recurrenceEndDate || null)
   }
+  saving.value = true
   try {
     if (isEditing.value) {
       await api.updateEvent(props.eventId, payload)
@@ -346,13 +380,24 @@ async function save() {
     refreshReminders()
     emit('saved')
   } catch (e) {
-    error.value = e.response?.data?.error ?? "Erreur lors de l'enregistrement."
+    error.value = errorMessage(e, "Erreur lors de l'enregistrement.")
+  } finally {
+    saving.value = false
   }
 }
 
 async function remove() {
-  await api.deleteEvent(props.eventId)
-  emit('deleted')
+  error.value = ''
+  saving.value = true
+  try {
+    await api.deleteEvent(props.eventId)
+    refreshReminders()
+    emit('deleted')
+  } catch (e) {
+    error.value = errorMessage(e, "Impossible de supprimer cet évènement.")
+  } finally {
+    saving.value = false
+  }
 }
 </script>
 

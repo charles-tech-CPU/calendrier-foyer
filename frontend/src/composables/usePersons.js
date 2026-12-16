@@ -1,5 +1,5 @@
 import { ref } from 'vue'
-import api from '../services/api'
+import api, { errorMessage } from '../services/api'
 import { FAMILY_COLOR } from '../utils/color'
 
 // Liste des personnes partagee par tous les ecrans (chargee une fois,
@@ -7,12 +7,27 @@ import { FAMILY_COLOR } from '../utils/color'
 const persons = ref([])
 // Change a chaque modification de photo, pour forcer le navigateur a la recharger
 const photoVersion = ref(Date.now())
-let loaded = false
+// Etat du chargement : loading (en cours), error (message, ou '' si OK), loaded (au moins un succes)
+const loading = ref(false)
+const error = ref('')
+const loaded = ref(false)
 
+// Ne rejette jamais : en cas d'echec, error contient le message a afficher (et la
+// liste precedente est conservee). Renvoie true si le chargement a reussi.
 async function reload() {
-  persons.value = await api.getPersons()
-  photoVersion.value = Date.now()
-  loaded = true
+  loading.value = true
+  try {
+    persons.value = await api.getPersons()
+    photoVersion.value = Date.now()
+    error.value = ''
+    loaded.value = true
+    return true
+  } catch (e) {
+    error.value = errorMessage(e, 'Impossible de charger la famille.')
+    return false
+  } finally {
+    loading.value = false
+  }
 }
 
 function byId(id) {
@@ -36,10 +51,6 @@ function photoUrl(person) {
 }
 
 export function usePersons() {
-  if (!loaded) {
-    reload().catch(() => {
-      loaded = false
-    })
-  }
-  return { persons, reload, byId, personsOf, colorsOf, photoUrl }
+  if (!loaded.value && !loading.value) void reload()
+  return { persons, loading, error, loaded, reload, byId, personsOf, colorsOf, photoUrl }
 }

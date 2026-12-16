@@ -10,7 +10,48 @@ const PORT_BACKEND_HTTPS = 8384
 const BASE_URL = window.location.protocol === 'https:'
   ? `https://${window.location.hostname}:${PORT_BACKEND_HTTPS}/api`
   : `http://${window.location.hostname}:${PORT_BACKEND_HTTP}/api`
-const client = axios.create({ baseURL: BASE_URL })
+// Sans timeout, axios attend indefiniment (wifi de la tablette qui decroche, serveur
+// fige) : l'ecran resterait bloque sur "chargement". L'envoi de photo a plus de marge.
+const TIMEOUT_MS = 15000
+const UPLOAD_TIMEOUT_MS = 60000
+const client = axios.create({ baseURL: BASE_URL, timeout: TIMEOUT_MS })
+
+// Toute requete en echec est tracee dans la console avec son contexte (methode,
+// URL, parametres, statut, message du serveur), avant d'etre traitee par l'ecran.
+client.interceptors.response.use(
+  response => response,
+  error => {
+    const config = error.config || {}
+    console.error(
+      `[API] ${(config.method || '?').toUpperCase()} ${config.url || '?'} a echoue :`,
+      {
+        params: config.params,
+        status: error.response?.status ?? null,
+        code: error.code ?? null,
+        serverMessage: error.response?.data?.error ?? null,
+        message: error.message
+      }
+    )
+    return Promise.reject(error)
+  }
+)
+
+// Message clair a afficher pour une erreur d'appel a l'API
+export function errorMessage(error, fallback = 'Une erreur est survenue.') {
+  if (!error) return fallback
+  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') {
+    return 'Le serveur met trop de temps à répondre. Réessaie dans un instant.'
+  }
+  if (!error.response) {
+    return 'Serveur injoignable. Vérifie la connexion (wifi) puis réessaie.'
+  }
+  const serverMessage = error.response.data?.error
+  if (serverMessage) return serverMessage
+  if (error.response.status >= 500) {
+    return `Le serveur a rencontré un problème (erreur ${error.response.status}). Réessaie dans un instant.`
+  }
+  return fallback
+}
 
 // Construit AAAA-MM-JJ a partir des composantes LOCALES de la date (jamais
 // toISOString(), qui convertit en UTC et peut decaler la date d'un jour
@@ -76,7 +117,7 @@ export default {
   uploadPhoto(id, blob) {
     const form = new FormData()
     form.append('file', blob, 'photo.jpg')
-    return client.put(`/persons/${id}/photo`, form)
+    return client.put(`/persons/${id}/photo`, form, { timeout: UPLOAD_TIMEOUT_MS })
   },
   deletePhoto(id) {
     return client.delete(`/persons/${id}/photo`)

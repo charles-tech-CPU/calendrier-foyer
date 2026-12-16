@@ -2,27 +2,22 @@ package com.charles.calendrierfoyer.config;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.cors.CorsConfiguration;
-import org.springframework.web.servlet.config.annotation.CorsRegistry;
 
 class WebConfigTest {
 
     private static final String[] DEFAULTS = {"http://*:5177", "https://*.ts.net:[*]", "http://*:5178", "http://*:8185"
     };
 
-    /** Expose la configuration CORS enregistree (methode protegee de CorsRegistry). */
-    private static final class InspectableCorsRegistry extends CorsRegistry {
-        Map<String, CorsConfiguration> configurations() {
-            return getCorsConfigurations();
-        }
-    }
-
     private static CorsConfiguration apiCors(String allowedOrigins) {
-        InspectableCorsRegistry registry = new InspectableCorsRegistry();
-        new WebConfig(allowedOrigins).addCorsMappings(registry);
-        return registry.configurations().get("/api/**");
+        return new WebConfig(allowedOrigins)
+                .corsConfigurationSource()
+                .getCorsConfigurations()
+                .get("/api/**");
     }
 
     @Test
@@ -83,5 +78,35 @@ class WebConfigTest {
                 .containsExactly("http://*:8180", "https://*:8280");
         assertThat(WebConfig.parseOrigins(null)).containsExactly(DEFAULTS);
         assertThat(WebConfig.parseOrigins(" , ")).containsExactly(DEFAULTS);
+    }
+
+    @Test
+    void lesReponsesDErreurAvantLeControleurPortentAussiLesEnTetesCors() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/api/persons/1/photo");
+        request.addHeader(HttpHeaders.ORIGIN, "http://192.168.1.20:5177");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        // La suite de la chaine echoue comme le decodage d'une photo trop lourde
+        new WebConfig("").corsFilter().getFilter().doFilter(request, response, (req, res) -> {
+            ((MockHttpServletResponse) res).setStatus(413);
+        });
+
+        assertThat(response.getStatus()).isEqualTo(413);
+        assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)).isEqualTo("http://192.168.1.20:5177");
+    }
+
+    @Test
+    void unPreflightDUneOrigineAutoriseeEstAccepte() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("OPTIONS", "/api/events/1");
+        request.addHeader(HttpHeaders.ORIGIN, "http://localhost:5177");
+        request.addHeader(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "DELETE");
+        request.addHeader(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "content-type");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        new WebConfig("").corsFilter().getFilter().doFilter(request, response, (req, res) -> {});
+
+        assertThat(response.getStatus()).isEqualTo(200);
+        assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN)).isEqualTo("http://localhost:5177");
+        assertThat(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS)).contains("DELETE");
     }
 }

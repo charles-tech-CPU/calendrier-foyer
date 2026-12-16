@@ -117,8 +117,10 @@ public class EventService {
         return toDto(eventRepository.save(e));
     }
 
+    /** 404 si l'evenement n'existe pas (deja supprime depuis un autre appareil...), comme pour les autres ressources. */
+    @Transactional
     public void delete(Long id) {
-        eventRepository.deleteById(id);
+        eventRepository.delete(getOrThrow(id));
     }
 
     /** Coche (done = true) ou decoche une occurrence precise, qui doit exister a cette date. */
@@ -223,6 +225,11 @@ public class EventService {
         }
         RecurrenceFrequency frequency =
                 dto.recurrenceFrequency() == null ? RecurrenceFrequency.NONE : dto.recurrenceFrequency();
+        // Verifie a l'enregistrement : un jour invalide stocke ferait echouer ensuite
+        // l'affichage de tout le calendrier
+        String daysOfWeek = frequency == RecurrenceFrequency.WEEKLY
+                ? RecurrenceService.normalizeDaysOfWeek(dto.recurrenceDaysOfWeek())
+                : null;
         int interval =
                 (dto.recurrenceInterval() == null || dto.recurrenceInterval() < 1) ? 1 : dto.recurrenceInterval();
         Set<Person> persons = findPersons(dto.personIds());
@@ -243,7 +250,7 @@ public class EventService {
         e.setEndTime(allDay ? null : dto.endTime());
         e.setRecurrenceFrequency(frequency);
         e.setRecurrenceInterval(frequency == RecurrenceFrequency.NONE ? 1 : interval);
-        e.setRecurrenceDaysOfWeek(frequency == RecurrenceFrequency.WEEKLY ? dto.recurrenceDaysOfWeek() : null);
+        e.setRecurrenceDaysOfWeek(daysOfWeek);
         e.setRecurrenceEndDate(frequency == RecurrenceFrequency.NONE ? null : dto.recurrenceEndDate());
         e.setCategory(category);
         e.getPersons().clear();

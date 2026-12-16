@@ -24,7 +24,7 @@
         <div class="inline" style="margin-top:18px; justify-content:space-between">
           <template v-if="isEditing">
             <button v-if="!confirmDelete" type="button" class="danger" @click="confirmDelete = true">Supprimer</button>
-            <button v-else type="button" class="danger" @click="remove">Vraiment supprimer ?</button>
+            <button v-else type="button" class="danger" :disabled="saving" @click="remove">Vraiment supprimer ?</button>
           </template>
           <div class="inline" style="margin-left:auto">
             <button type="button" class="secondary" @click="$emit('close')">Annuler</button>
@@ -41,7 +41,7 @@
 
 <script setup>
 import { computed, reactive, ref } from 'vue'
-import api from '../services/api'
+import api, { errorMessage } from '../services/api'
 import EmojiPicker from './EmojiPicker.vue'
 
 const props = defineProps({ category: { type: Object, default: null } })
@@ -62,15 +62,23 @@ async function save() {
       : await api.createCategory({ ...form })
     emit('saved', saved)
   } catch (e) {
-    error.value = e.response?.data?.error ?? "Erreur lors de l'enregistrement."
+    error.value = errorMessage(e, "Erreur lors de l'enregistrement.")
   } finally {
     saving.value = false
   }
 }
 
 async function remove() {
-  await api.deleteCategory(props.category.id)
-  emit('deleted')
+  error.value = ''
+  saving.value = true
+  try {
+    await api.deleteCategory(props.category.id)
+    emit('deleted')
+  } catch (e) {
+    error.value = errorMessage(e, 'Impossible de supprimer cette catégorie.')
+  } finally {
+    saving.value = false
+  }
 }
 </script>
 

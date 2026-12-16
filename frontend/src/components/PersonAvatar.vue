@@ -9,14 +9,14 @@
       color: textColorOn(person ? person.color : FAMILY_COLOR)
     }"
   >
-    <img v-if="photo" :src="photo" alt="" />
+    <img v-if="photo && !photoFailed" :src="photo" alt="" @error="onPhotoError" />
     <span v-else-if="person">{{ person.firstName.charAt(0).toUpperCase() }}</span>
     <span v-else>👨‍👩‍👧</span>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { usePersons } from '../composables/usePersons'
 import { FAMILY_COLOR, textColorOn } from '../utils/color'
 
@@ -28,6 +28,13 @@ const props = defineProps({
 
 const { photoUrl } = usePersons()
 const photo = computed(() => photoUrl(props.person))
+// Photo injoignable (serveur coupe...) : on affiche l'initiale plutot qu'une image cassee
+const photoFailed = ref(false)
+watch(photo, () => { photoFailed.value = false })
+function onPhotoError() {
+  console.warn('[Photo] Chargement impossible :', photo.value)
+  photoFailed.value = true
+}
 </script>
 
 <style scoped>

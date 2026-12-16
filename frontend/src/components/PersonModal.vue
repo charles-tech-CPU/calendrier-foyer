@@ -1,9 +1,9 @@
 <template>
-  <div class="overlay" @click.self="$emit('close')" @keydown.esc="$emit('close')">
+  <div class="overlay" @click.self="close()" @keydown.esc="close()">
     <div class="panel">
       <div class="panel-header">
         <h2 style="margin:0">{{ isEditing ? 'Modifier' : 'Nouvelle personne' }}</h2>
-        <button class="icon secondary" @click="$emit('close')">✕</button>
+        <button class="icon secondary" @click="close()">✕</button>
       </div>
 
       <form @submit.prevent="save">
@@ -59,10 +59,10 @@
         <div class="inline" style="margin-top:22px; justify-content:space-between">
           <template v-if="isEditing">
             <button v-if="!confirmDelete" type="button" class="danger" @click="confirmDelete = true">Supprimer</button>
-            <button v-else type="button" class="danger" @click="remove">Vraiment supprimer ?</button>
+            <button v-else type="button" class="danger" :disabled="saving" @click="remove">Vraiment supprimer ?</button>
           </template>
           <div class="inline" style="margin-left:auto">
-            <button type="button" class="secondary" @click="$emit('close')">Annuler</button>
+            <button type="button" class="secondary" @click="close()">Annuler</button>
             <button type="submit" :disabled="saving || isTaken(form.color)">Enregistrer</button>
           </div>
         </div>
@@ -76,7 +76,7 @@
 
 <script setup>
 import { computed, onBeforeUnmount, reactive, ref } from 'vue'
-import api from '../services/api'
+import api, { errorMessage } from '../services/api'
 import { usePersons } from '../composables/usePersons'
 import { PERSON_PALETTE, textColorOn } from '../utils/color'
 import { resizeImage } from '../utils/image'
@@ -109,6 +109,9 @@ const previewUrl = computed(() => {
 const error = ref('')
 const saving = ref(false)
 const confirmDelete = ref(false)
+// Personne creee lors d'un premier essai dont seule la photo a echoue : un nouvel
+// essai la met a jour au lieu d'en creer une deuxieme
+const createdId = ref(null)
 
 function isTaken(color) {
   return props.usedColors.some(c => c.toLowerCase() === (color || '').toLowerCase())
@@ -143,10 +146,19 @@ async function save() {
     birthDate: form.birthDate,
     color: form.color
   }
+  const existingId = isEditing.value ? props.person.id : createdId.value
+  let saved
   try {
-    const saved = isEditing.value
-      ? await api.updatePerson(props.person.id, payload)
+    saved = existingId !== null
+      ? await api.updatePerson(existingId, payload)
       : await api.createPerson(payload)
+    createdId.value = isEditing.value ? null : saved.id
+  } catch (e) {
+    error.value = errorMessage(e, "Erreur lors de l'enregistrement.")
+    saving.value = false
+    return
+  }
+  try {
     if (photoChange.value === 'remove') {
       await api.deletePhoto(saved.id)
     } else if (photoChange.value) {
@@ -154,15 +166,29 @@ async function save() {
     }
     emit('saved')
   } catch (e) {
-    error.value = e.response?.data?.error ?? "Erreur lors de l'enregistrement."
+    error.value = `${payload.firstName.trim()} est enregistré(e), mais pas la photo : `
+      + errorMessage(e, "erreur lors de l'envoi.") + ' Réessaie « Enregistrer ».'
   } finally {
     saving.value = false
   }
 }
 
+// Si la personne a ete creee (photo en echec), la liste doit etre rechargee meme en fermant
+function close() {
+  emit(createdId.value !== null ? 'saved' : 'close')
+}
+
 async function remove() {
-  await api.deletePerson(props.person.id)
-  emit('saved')
+  error.value = ''
+  saving.value = true
+  try {
+    await api.deletePerson(props.person.id)
+    emit('saved')
+  } catch (e) {
+    error.value = errorMessage(e, 'Impossible de supprimer cette personne.')
+  } finally {
+    saving.value = false
+  }
 }
 
 onBeforeUnmount(() => {

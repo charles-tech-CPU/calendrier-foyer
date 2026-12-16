@@ -119,4 +119,15 @@ class RecurrenceServiceTest {
         assertThat(service.occurrenceSpans(e, LocalDate.of(2026, 3, 1), LocalDate.of(2026, 3, 31)))
                 .containsExactly(new RecurrenceService.Span(LocalDate.of(2026, 3, 10), LocalDate.of(2026, 3, 10)));
     }
+
+    @Test
+    void normalisationDesJoursDeSemaine() {
+        assertThat(RecurrenceService.normalizeDaysOfWeek(null)).isNull();
+        assertThat(RecurrenceService.normalizeDaysOfWeek("  ")).isNull();
+        assertThat(RecurrenceService.normalizeDaysOfWeek(" , ")).isNull();
+        assertThat(RecurrenceService.normalizeDaysOfWeek("tue, Sun")).isEqualTo("TUE,SUN");
+        assertThatThrownBy(() -> RecurrenceService.normalizeDaysOfWeek("MON,lundi"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("LUNDI");
+    }
 }

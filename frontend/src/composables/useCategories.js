@@ -1,16 +1,31 @@
 import { ref } from 'vue'
-import api from '../services/api'
+import api, { errorMessage } from '../services/api'
 
 // Categories (nom + icone) creees par le foyer, partagees par tous les ecrans.
 const categories = ref([])
-let loaded = false
+// Etat du chargement : loading (en cours), error (message, ou '' si OK), loaded (au moins un succes)
+const loading = ref(false)
+const error = ref('')
+const loaded = ref(false)
 
 // Icone affichee pour un evenement sans categorie
 export const DEFAULT_ICON = '📌'
 
+// Ne rejette jamais : en cas d'echec, error contient le message a afficher (et la
+// liste precedente est conservee). Renvoie true si le chargement a reussi.
 async function reload() {
-  categories.value = await api.getCategories()
-  loaded = true
+  loading.value = true
+  try {
+    categories.value = await api.getCategories()
+    error.value = ''
+    loaded.value = true
+    return true
+  } catch (e) {
+    error.value = errorMessage(e, 'Impossible de charger les catégories.')
+    return false
+  } finally {
+    loading.value = false
+  }
 }
 
 function byId(id) {
@@ -18,10 +33,6 @@ function byId(id) {
 }
 
 export function useCategories() {
-  if (!loaded) {
-    reload().catch(() => {
-      loaded = false
-    })
-  }
-  return { categories, reload, byId }
+  if (!loaded.value && !loading.value) void reload()
+  return { categories, loading, error, loaded, reload, byId }
 }

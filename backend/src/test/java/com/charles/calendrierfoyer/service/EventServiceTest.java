@@ -207,9 +207,72 @@ class EventServiceTest {
 
     @Test
     void supprimerUnEvenement() {
+        Event e = event(1L, "Dentiste", MARCH_1, null, RecurrenceFrequency.NONE);
+        when(eventRepository.findById(1L)).thenReturn(Optional.of(e));
+
         eventService.delete(1L);
 
-        verify(eventRepository).deleteById(1L);
+        verify(eventRepository).delete(e);
+    }
+
+    @Test
+    void supprimerUnEvenementInexistantRenvoieIntrouvable() {
+        when(eventRepository.findById(99L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> eventService.delete(99L))
+                .isInstanceOf(EntityNotFoundException.class)
+                .hasMessageContaining("99");
+        verify(eventRepository, never()).delete(any());
+    }
+
+    @Test
+    void unJourDeSemaineInconnuEstRefuseALEnregistrement() {
+        EventCreateDto dto = new EventCreateDto(
+                "Piscine",
+                null,
+                null,
+                null,
+                true,
+                MARCH_1,
+                null,
+                null,
+                RecurrenceFrequency.WEEKLY,
+                1,
+                "MON,XYZ",
+                null,
+                null,
+                null,
+                null,
+                null);
+
+        assertThatThrownBy(() -> eventService.create(dto))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("XYZ");
+        verify(eventRepository, never()).save(any());
+    }
+
+    @Test
+    void lesJoursDeSemaineSontNormalises() {
+        when(eventRepository.save(any(Event.class))).thenAnswer(inv -> inv.getArgument(0));
+        EventCreateDto dto = new EventCreateDto(
+                "Piscine",
+                null,
+                null,
+                null,
+                true,
+                MARCH_1,
+                null,
+                null,
+                RecurrenceFrequency.WEEKLY,
+                1,
+                " mon, wed ,",
+                null,
+                null,
+                null,
+                null,
+                null);
+
+        assertThat(eventService.create(dto).recurrenceDaysOfWeek()).isEqualTo("MON,WED");
     }
 
     private static Person caitlyn() {

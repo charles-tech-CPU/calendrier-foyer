@@ -19,6 +19,10 @@
     </div>
 
     <p v-if="loading" class="hint">Chargement des icônes…</p>
+    <p v-else-if="loadError" class="error" role="alert">
+      ⚠️ {{ loadError }}
+      <button type="button" class="secondary" @click="loadEmojis">Réessayer</button>
+    </p>
     <p v-else-if="!visible.length" class="hint">Aucune icône trouvée pour « {{ search }} ».</p>
 
     <div class="emoji-grid">
@@ -51,14 +55,26 @@ const emojis = shallowRef([])
 const groupId = ref(6)
 const search = ref('')
 const loading = ref(true)
+const loadError = ref('')
 
-// Charge la bibliotheque seulement quand le selecteur s'ouvre (fichier separe dans le build)
-onMounted(async () => {
-  const data = (await import('../assets/emojis-fr.json')).default
-  groups.value = data.groups
-  emojis.value = data.emojis.map(e => ({ ...e, search: normalize(`${e.l} ${e.t}`) }))
-  loading.value = false
-})
+// Charge la bibliotheque seulement quand le selecteur s'ouvre (fichier separe dans le
+// build) : ce chargement reseau peut echouer (wifi coupe, nouvelle version deployee)
+async function loadEmojis() {
+  loading.value = true
+  loadError.value = ''
+  try {
+    const data = (await import('../assets/emojis-fr.json')).default
+    groups.value = data.groups
+    emojis.value = data.emojis.map(e => ({ ...e, search: normalize(`${e.l} ${e.t}`) }))
+  } catch (e) {
+    console.error('[Icones] Chargement de la bibliotheque impossible :', e)
+    loadError.value = 'Impossible de charger les icônes. Vérifie la connexion, ou recharge la page.'
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(loadEmojis)
 
 // Recherche insensible aux accents et majuscules ("gateau" trouve "gâteau")
 function normalize(text) {

@@ -6,7 +6,13 @@
   </header>
 
   <main>
-    <p v-if="!persons.length" class="empty-hint big">
+    <div v-if="error" class="error-banner" role="alert">
+      <span>⚠️ {{ error }}</span>
+      <button class="secondary" :disabled="loading" @click="reload">Réessayer</button>
+    </div>
+
+    <p v-if="loading && !loaded" class="loading-hint">Chargement de la famille…</p>
+    <p v-else-if="loaded && !persons.length" class="empty-hint big">
       Personne pour l'instant.<br />Touche « ➕ Ajouter » pour créer la première personne.
     </p>
 
@@ -42,7 +48,7 @@ import PersonModal from '../components/PersonModal.vue'
 import { usePersons } from '../composables/usePersons'
 
 const router = useRouter()
-const { persons, reload } = usePersons()
+const { persons, loading, error, loaded, reload } = usePersons()
 const showModal = ref(false)
 const editing = ref(null)
 

@@ -87,8 +87,11 @@ export function useReminders() {
     try {
       occurrences = await api.getOccurrences(new Date(today.getFullYear(), today.getMonth(), today.getDate()), until)
       check()
-    } catch {
-      // backend injoignable : on reessaiera au prochain rechargement
+    } catch (e) {
+      // Rappels en tache de fond : pas de message a l'ecran (l'ecran ouvert affiche deja
+      // ses propres erreurs), on garde les occurrences connues et on reessaiera au
+      // prochain rechargement. L'echec de l'appel est deja detaille par le client API.
+      console.warn('[Rappels] Mise a jour impossible, nouvel essai dans 2 min :', e.message)
     }
   }
 
